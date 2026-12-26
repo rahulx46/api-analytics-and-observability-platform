@@ -27,7 +27,7 @@ const authenticate = async (req, res, next) => {
 
     const decoded = jwt.verify(token, config.jwt.secret);
 
-    const { userId, email, username, role, clientId } = decoded;
+    const { userId, email, username, role, clientId, permissions } = decoded;
 
     req.user = {
       userId,
@@ -35,6 +35,7 @@ const authenticate = async (req, res, next) => {
       username,
       role,
       clientId,
+      permissions,
     };
 
     // logger.info("Authenticated user payload", {
