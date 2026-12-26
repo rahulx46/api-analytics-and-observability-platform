@@ -108,6 +108,83 @@ export class ClientService {
   }
 
   /**
+   * Get all clients with pagination
+   * @param {Object} options - Pagination options
+   * @returns {Promise<Object>}
+   */
+  async getClients(options = {}) {
+    try {
+      const page = Math.max(1, Number(options.page) || 1);
+      const limit = Math.min(100, Math.max(1, Number(options.limit) || 50));
+      const skip = (page - 1) * limit;
+
+      const [clients, total] = await Promise.all([
+        this.clientRepository.find(
+          {},
+          {
+            limit,
+            skip,
+            sort: { createdAt: -1 },
+          },
+        ),
+        this.clientRepository.count({}),
+      ]);
+
+      const formattedClients = clients.map((client) => {
+        const clientObj = client.toObject ? client.toObject() : { ...client };
+
+        return {
+          _id: clientObj._id,
+          name: clientObj.name,
+          slug: clientObj.slug,
+          email: clientObj.email,
+          description: clientObj.description,
+          website: clientObj.website,
+          isActive: clientObj.isActive,
+          createdAt: clientObj.createdAt,
+        };
+      });
+
+      return {
+        clients: formattedClients,
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
+    } catch (error) {
+      logger.error("Error fetching clients", error);
+      throw error;
+    }
+  }
+
+  /**
+   * Gets the organization associated with the logged-in user.
+   * @param {Object} user - The authenticated user.
+   * @returns {Promise<Object>} - The organization details.
+   */
+  async getCurrentClient(user) {
+    try {
+      if (!user || !user.clientId) {
+        throw new AppError("User is not associated with a client", 400);
+      }
+
+      const client = await this.clientRepository.findById(user.clientId);
+
+      if (!client) {
+        throw new AppError("Client not found", 404);
+      }
+
+      return client;
+    } catch (error) {
+      logger.error("Error fetching current client", error);
+      throw error;
+    }
+  }
+
+  /**
    * Check if the user has access to a specific client
    * @param {Object} user - the usser object
    * @param {String} clientId - The client ID
@@ -207,6 +284,45 @@ export class ClientService {
   }
 
   /**
+   * Gets all active users belonging to a specific client.
+   * @param {String} clientId - The ID of the client organization.
+   * @param {Object} requestingUser - The authenticated user requesting the list.
+   * @returns {Promise<Array>} - The list of active client users.
+   */
+  async getClientUsers(clientId, requestingUser) {
+    try {
+      if (!clientId) {
+        throw new AppError("Client ID is required", 400);
+      }
+
+      const client = await this.clientRepository.findById(clientId);
+
+      if (!client) {
+        throw new AppError("Client not found", 404);
+      }
+
+      if (!this.canUserAccessClient(requestingUser, clientId)) {
+        throw new AppError("Access denied to this client", 403);
+      }
+
+      const canViewUsers =
+        requestingUser.role === APPLICATION_ROLES.SUPER_ADMIN ||
+        requestingUser.role === APPLICATION_ROLES.CLIENT_ADMIN;
+
+      if (!canViewUsers) {
+        throw new AppError("Insufficient permissions to view users", 403);
+      }
+
+      const users = await this.userRepository.findByClientId(clientId);
+
+      return users.map((user) => this.formatClientForResponse(user));
+    } catch (error) {
+      logger.error("Error fetching client users", error);
+      throw error;
+    }
+  }
+
+  /**
    * Generates a new API Key
    * @returns {String} - The generated API Key
    */
@@ -288,6 +404,15 @@ export class ClientService {
 
       if (!this.canUserAccessClient(user, clientId)) {
         throw new AppError("Access denied to this client", 403);
+      }
+
+      // Only Super Admin and Client Admin can view API keys.
+      const canViewApiKeys =
+        user.role === APPLICATION_ROLES.SUPER_ADMIN ||
+        user.role === APPLICATION_ROLES.CLIENT_ADMIN;
+
+      if (!canViewApiKeys) {
+        throw new AppError("Insufficient permissions to view API keys", 403);
       }
 
       const apiKeys = await this.apiKeyRepository.findByClientId(clientId);

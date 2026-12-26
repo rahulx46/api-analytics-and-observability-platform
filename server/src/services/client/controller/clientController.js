@@ -55,6 +55,59 @@ export class ClientController {
     }
   }
 
+  async getClients(req, res, next) {
+    try {
+      const isSuperAdmin = await this.authService.checkSuperAdminPermissions(
+        req.user.userId,
+      );
+
+      if (!isSuperAdmin) {
+        return res
+          .status(403)
+          .json(ResponseFormatter.error("Access Denied", 403));
+      }
+
+      const clients = await this.clientService.getClients(req.query);
+
+      return res
+        .status(200)
+        .json(
+          ResponseFormatter.success(
+            clients,
+            "Clients fetched successfully",
+            200,
+          ),
+        );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Gets the organization associated with the authenticated user.
+   * @param {Request} req - Express request object.
+   * @param {Response} res - Express response object.
+   * @param {Function} next - Express next function for error handling.
+   * @returns {Promise<Response>} - JSON response containing the current client.
+   */
+  async getCurrentClient(req, res, next) {
+    try {
+      const client = await this.clientService.getCurrentClient(req.user);
+
+      return res
+        .status(200)
+        .json(
+          ResponseFormatter.success(
+            client,
+            "Current client fetched successfully",
+            200,
+          ),
+        );
+    } catch (error) {
+      next(error);
+    }
+  }
+
   /**
    * Create a new client user for a specific client
    * @param {Request} req - Express request object
@@ -77,6 +130,33 @@ export class ClientController {
             user,
             "Client user created successfully",
             201,
+          ),
+        );
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Gets all users belonging to a specific client.
+   * @param {Request} req - Express request object.
+   * @param {Response} res - Express response object.
+   * @param {Function} next - Express next function for error handling.
+   * @returns {Promise<Response>} - JSON response containing client users.
+   */
+  async getClientUsers(req, res, next) {
+    try {
+      const { clientId } = req.params;
+
+      const users = await this.clientService.getClientUsers(clientId, req.user);
+
+      return res
+        .status(200)
+        .json(
+          ResponseFormatter.success(
+            users,
+            "Client users fetched successfully",
+            200,
           ),
         );
     } catch (error) {
