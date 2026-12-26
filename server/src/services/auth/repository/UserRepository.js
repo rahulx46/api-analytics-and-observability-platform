@@ -88,6 +88,31 @@ class MongoUserRepository extends BaseRepository {
   }
 
   /**
+   * Finds all active users belonging to a specific client.
+   * @param {String} clientId - The ID of the client organization.
+   * @returns {Promise<Array>} - Returns the active users belonging to the client.
+   */
+  async findByClientId(clientId) {
+    try {
+      if (!clientId) {
+        throw new Error("Client ID is required");
+      }
+
+      const users = await this.model
+        .find({ clientId, isActive: true })
+        .select("-password");
+
+      return users;
+    } catch (error) {
+      logger.error("Error finding users by client ID", {
+        clientId,
+        error: error.message,
+      });
+      throw error;
+    }
+  }
+
+  /**
    * finds all active users
    * @returns {Promise<Array>} - returns an array of active user objects
    */
