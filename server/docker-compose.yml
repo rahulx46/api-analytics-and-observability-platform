@@ -1,18 +1,19 @@
-# docker compose used to run multiple containers together
+# Docker Compose configuration for running multiple containers together
+
+# Shared application image
+x-app-image: &app-image "api-platform:${IMAGE_TAG:-local}"
+
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: api-monitoring-postgres
     environment:
       POSTGRES_DB: ${PG_DATABASE}
       POSTGRES_USER: ${PG_USER}
       POSTGRES_PASSWORD: ${PG_PASSWORD}
       POSTGRES_INITDB_ARGS: "--encoding=UTF-8"
-    ports:
-      - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data # named volume
-      - ./scripts/init-postgres.sql:/docker-entrypoint-initdb.d/init-postgres.sql # bind mount
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-postgres.sql:/docker-entrypoint-initdb.d/init-postgres.sql:ro
     networks:
       - api-monitoring-network
     restart: unless-stopped
@@ -25,26 +26,24 @@ services:
 
   mongo:
     image: mongo:6.0
-    container_name: api-monitoring-mongo
-    ports:
-      - "27017:27017"
     volumes:
       - mongo_data:/data/db
     networks:
       - api-monitoring-network
     restart: unless-stopped
+    healthcheck:
+      test:
+        ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-  # RabbitMQ Messaging Queue
   rabbitmq:
     image: rabbitmq:3-management-alpine
-    container_name: api-monitoring-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
       RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST}
-    ports:
-      - "5672:5672" #AMQP port
-      - "15672:15672" # Management UI
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     networks:
@@ -56,57 +55,62 @@ services:
       timeout: 10s
       retries: 5
 
-  # pgAdmin (postgreSQL web UI)
   pgadmin:
     image: dpage/pgadmin4:7
-    container_name: api-monitoring-pgadmin
+    profiles: ["tools"]
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
     networks:
       - api-monitoring-network
     restart: unless-stopped
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
   api-app:
+    image: *app-image
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: api-monitoring-app
     environment:
-      NODE_ENV: ${NODE_ENV}
-      PORT: ${PORT}
-      # MongoDB (local container)
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-5000}
+
       MONGO_URI: mongodb://mongo:27017/${MONGO_DB_NAME}
       MONGO_DB_NAME: ${MONGO_DB_NAME}
-      # PostgreSQL (Docker container)
+
       PG_HOST: postgres
-      PG_PORT: ${PG_PORT}
+      PG_PORT: ${PG_PORT:-5432}
       PG_DATABASE: ${PG_DATABASE}
       PG_USER: ${PG_USER}
       PG_PASSWORD: ${PG_PASSWORD}
-      # RabbitMQ (Docker container)
+
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST}
       RABBITMQ_QUEUE: ${RABBITMQ_QUEUE}
-      # Security
+
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
-      # Rate Limiting
+
+      VALID_API_KEYS: ${VALID_API_KEYS:-}
+
       RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS}
       RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS}
+
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
       - ./logs:/app/logs
     networks:
       - api-monitoring-network
     depends_on:
       postgres:
+        condition: service_healthy
+      mongo:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
@@ -116,28 +120,29 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 30s
 
   consumer:
-    build:
-      context: .
-      dockerfile: Dockerfile.consumer
-    container_name: api-monitoring-consumer
+    image: *app-image
+    pull_policy: never
+    command: ["node", "src/services/processor/consumer.js"]
     environment:
-      NODE_ENV: ${NODE_ENV}
-      # MongoDB (local container)
+      NODE_ENV: ${NODE_ENV:-production}
+
       MONGO_URI: mongodb://mongo:27017/${MONGO_DB_NAME}
       MONGO_DB_NAME: ${MONGO_DB_NAME}
-      # PostgreSQL (Docker container)
+
       PG_HOST: postgres
-      PG_PORT: ${PG_PORT}
+      PG_PORT: ${PG_PORT:-5432}
       PG_DATABASE: ${PG_DATABASE}
       PG_USER: ${PG_USER}
       PG_PASSWORD: ${PG_PASSWORD}
-      # RabbitMQ (Docker container)
+
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST}
       RABBITMQ_QUEUE: ${RABBITMQ_QUEUE}
-      # Security
+
       JWT_SECRET: ${JWT_SECRET}
+
     volumes:
       - ./logs:/app/logs
     networks:
@@ -145,19 +150,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mongo:
+        condition: service_healthy
       rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
   postgres_data:
-    driver: local
   rabbitmq_data:
-    driver: local
   mongo_data:
-    driver: local
   pgadmin_data:
-    driver: local
 
 networks:
   api-monitoring-network:

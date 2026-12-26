@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "processor": "node src/modules/processor/consumer.js",
+    "processor": "node src/services/processor/consumer.js",
     "init": "node init-system.js",
     "init:env": "node init-system.js --generate-env"
   },
