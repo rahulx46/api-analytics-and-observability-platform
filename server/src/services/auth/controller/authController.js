@@ -11,6 +11,25 @@ export class AuthController {
     this.authService = authService;
   }
 
+  setAuthCookie(res, token) {
+    res.cookie("authToken", token, {
+      httpOnly: config.cookie.httpOnly,
+      secure: config.cookie.secure,
+      sameSite: config.cookie.sameSite,
+      path: config.cookie.path,
+      maxAge: config.cookie.expiresIn,
+    });
+  }
+
+  clearAuthCookie(res) {
+    res.clearCookie("authToken", {
+      httpOnly: config.cookie.httpOnly,
+      secure: config.cookie.secure,
+      sameSite: config.cookie.sameSite,
+      path: config.cookie.path,
+    });
+  }
+
   async onboardSuperAdmin(req, res, next) {
     try {
       const { username, email, password } = req.body;
@@ -24,11 +43,8 @@ export class AuthController {
 
       const { token, user } =
         await this.authService.onboardSuperAdmin(superAdminData);
-      res.cookie("authToken", token, {
-        httpOnly: config.cookie.httpOnly,
-        secure: config.cookie.secure,
-        maxAge: config.cookie.expiresIn,
-      });
+
+      this.setAuthCookie(res, token);
 
       res
         .status(201)
@@ -47,6 +63,7 @@ export class AuthController {
   async register(req, res, next) {
     try {
       const { username, email, password, role } = req.body;
+
       const userData = {
         username,
         email,
@@ -56,11 +73,7 @@ export class AuthController {
 
       const { token, user } = await this.authService.register(userData);
 
-      res.cookie("authToken", token, {
-        httpOnly: config.cookie.httpOnly,
-        secure: config.cookie.secure,
-        maxAge: config.cookie.expiresIn,
-      });
+      this.setAuthCookie(res, token);
 
       res
         .status(201)
@@ -75,13 +88,10 @@ export class AuthController {
   async login(req, res, next) {
     try {
       const { username, password } = req.body;
+
       const { user, token } = await this.authService.login(username, password);
 
-      res.cookie("authToken", token, {
-        httpOnly: config.cookie.httpOnly,
-        secure: config.cookie.secure,
-        maxAge: config.cookie.expiresIn,
-      });
+      this.setAuthCookie(res, token);
 
       res
         .status(200)
@@ -96,6 +106,7 @@ export class AuthController {
   async getProfile(req, res, next) {
     try {
       const userId = req.user.userId;
+
       const result = await this.authService.getProfile(userId);
 
       res
@@ -114,7 +125,8 @@ export class AuthController {
 
   async logout(req, res, next) {
     try {
-      res.clearCookie("authToken");
+      this.clearAuthCookie(res);
+
       res
         .status(200)
         .json(ResponseFormatter.success({}, "Logout successful", 200));
