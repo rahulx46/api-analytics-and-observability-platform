@@ -26,6 +26,10 @@ services:
 
   mongo:
     image: mongo:6.0
+    command: ["mongod", "--auth", "--bind_ip_all"]
+    environment:
+      MONGO_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
     volumes:
       - mongo_data:/data/db
     networks:
@@ -33,7 +37,10 @@ services:
     restart: unless-stopped
     healthcheck:
       test:
-        ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+        [
+          "CMD-SHELL",
+          'mongosh --quiet --username "$$MONGO_ROOT_USERNAME" --password "$$MONGO_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand(''ping'').ok" | grep -q 1',
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -81,7 +88,7 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: ${PORT:-5000}
 
-      MONGO_URI: mongodb://mongo:27017/${MONGO_DB_NAME}
+      MONGO_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongo:27017/${MONGO_DB_NAME}?authSource=${MONGO_DB_NAME}
       MONGO_DB_NAME: ${MONGO_DB_NAME}
 
       PG_HOST: postgres
@@ -129,7 +136,7 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
 
-      MONGO_URI: mongodb://mongo:27017/${MONGO_DB_NAME}
+      MONGO_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongo:27017/${MONGO_DB_NAME}?authSource=${MONGO_DB_NAME}
       MONGO_DB_NAME: ${MONGO_DB_NAME}
 
       PG_HOST: postgres

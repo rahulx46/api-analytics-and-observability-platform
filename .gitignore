@@ -5,6 +5,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+tests/.env
 
 # Yarn
 .yarn/*
