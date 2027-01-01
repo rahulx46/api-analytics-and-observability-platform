@@ -1,7 +1,37 @@
-node_modules
+# Dependencies
+node_modules/
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
-.git
-logs
+
+# Git
+.git/
+.gitignore
+
+# Logs
+logs/
+*.log
 npm-debug.log*
+
+# Test and coverage output
+coverage/
+.nyc_output/
+
+# Build output
+dist/
+build/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.temp
+
+# Test files
+tests/

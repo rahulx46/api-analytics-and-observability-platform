@@ -5,10 +5,7 @@ node_modules/
 .env
 .env.*
 !.env.example
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+tests/.env
 
 # Yarn
 .yarn/*
@@ -29,10 +26,13 @@ yarn-error.log*
 
 # Coverage
 coverage/
+.nyc_output/
 
 # Build output
 dist/
 build/
+.next/
+out/
 
 # Runtime files
 *.pid
@@ -52,3 +52,9 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+
+# Local environment overrides
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local

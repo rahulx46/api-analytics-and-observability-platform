@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "processor": "node src/modules/processor/consumer.js",
+    "processor": "node src/services/processor/consumer.js",
     "init": "node init-system.js",
     "init:env": "node init-system.js --generate-env"
   },
@@ -23,6 +23,7 @@
   "dependencies": {
     "amqplib": "^2.0.1",
     "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
@@ -32,9 +33,11 @@
     "mongoose": "^9.10.0",
     "pg": "^8.23.0",
     "uuid": "^14.0.2",
-    "winston": "^3.19.0"
+    "winston": "^3.19.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "^26.6.6",
     "nodemon": "^3.1.14"
   }
 }

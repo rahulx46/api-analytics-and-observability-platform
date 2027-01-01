@@ -1,0 +1,172 @@
+# Dedicated Docker Compose configuration for local load testing.
+# Uses .env.loadtest. Does not modify the normal environment.
+
+name: api-platform-loadtest
+
+x-app-image: &app-image "api-platform:${IMAGE_TAG:-local}"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${PG_DATABASE}
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8"
+    volumes:
+      - postgres_loadtest_data:/var/lib/postgresql/data
+      - ./scripts/init-postgres.sql:/docker-entrypoint-initdb.d/init-postgres.sql:ro
+    networks:
+      - api-loadtest-network
+    restart: unless-stopped
+    healthcheck:
+      test:
+        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mongo:
+    image: mongo:6.0
+    volumes:
+      - mongo_loadtest_data:/data/db
+    ports:
+      - "127.0.0.1:27017:27017"
+    networks:
+      - api-loadtest-network
+    restart: unless-stopped
+    healthcheck:
+      test:
+        ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST}
+    volumes:
+      - rabbitmq_loadtest_data:/var/lib/rabbitmq
+    networks:
+      - api-loadtest-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:7
+    profiles: ["tools"]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - pgadmin_loadtest_data:/var/lib/pgadmin
+    networks:
+      - api-loadtest-network
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api-app:
+    image: *app-image
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-5000}
+
+      MONGO_URI: mongodb://mongo:27017/${MONGO_DB_NAME}
+      MONGO_DB_NAME: ${MONGO_DB_NAME}
+
+      PG_HOST: postgres
+      PG_PORT: ${PG_PORT:-5432}
+      PG_DATABASE: ${PG_DATABASE}
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE}
+
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+
+      VALID_API_KEYS: ${VALID_API_KEYS:-}
+
+      # Relaxed limit for controlled load testing
+      RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS}
+      RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS}
+
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - api-loadtest-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  consumer:
+    image: *app-image
+    pull_policy: never
+    command: ["node", "src/services/processor/consumer.js"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+
+      MONGO_URI: mongodb://mongo:27017/${MONGO_DB_NAME}
+      MONGO_DB_NAME: ${MONGO_DB_NAME}
+
+      PG_HOST: postgres
+      PG_PORT: ${PG_PORT:-5432}
+      PG_DATABASE: ${PG_DATABASE}
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST}
+      RABBITMQ_QUEUE: ${RABBITMQ_QUEUE}
+
+      JWT_SECRET: ${JWT_SECRET}
+
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - api-loadtest-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_loadtest_data:
+  rabbitmq_loadtest_data:
+  mongo_loadtest_data:
+  pgadmin_loadtest_data:
+
+networks:
+  api-loadtest-network:
+    driver: bridge
