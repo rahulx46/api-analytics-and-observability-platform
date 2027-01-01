@@ -88,6 +88,8 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       PORT: ${PORT:-5000}
 
+      CORS_ORIGINS: ${CORS_ORIGINS}
+
       MONGO_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongo:27017/${MONGO_DB_NAME}?authSource=${MONGO_DB_NAME}
       MONGO_DB_NAME: ${MONGO_DB_NAME}
 
