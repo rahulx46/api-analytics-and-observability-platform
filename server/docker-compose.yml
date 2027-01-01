@@ -32,6 +32,8 @@ services:
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
     volumes:
       - mongo_data:/data/db
+    ports:
+      - "127.0.0.1:27017:27017"
     networks:
       - api-monitoring-network
     restart: unless-stopped
