@@ -2,7 +2,7 @@ import { EVENT_TYPES } from "../eventContracts.js";
 import { isRetryable, RetryStrategy } from "./RetryStrategy.js";
 
 /**
- * EventProducer is responsible for publishing events to a RabbitMQ queue with reliability features suck as retry logic & circuit breaking.
+ * EventProducer is responsible for publishing events to a RabbitMQ queue with reliability features such as retry logic & circuit breaking.
  * It manages a confirm channel to ensure messages are acknowledged by the broker, and it implements a retry strategy with exponential backoff, jitter to handle transient failures.
  * The producer also tracks metrics for published messages, failed attempts, exhausted retries, it provides a shutdown method to gracefully close the channel when the application is terminating.
  * @class EventProducer
